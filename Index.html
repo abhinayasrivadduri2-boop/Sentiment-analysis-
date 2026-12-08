@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentiment Analysis Project</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+  body{background:#121212;color:#fff;padding:20px;text-align:center}
+  h1{margin-bottom:10px}
+  p{color:#ccc;margin-bottom:20px}
+  .box{background:#1e1e1e;max-width:700px;margin:auto;padding:25px;border-radius:15px;border:1px solid #333;text-align:left}
+  textarea{width:100%;height:130px;padding:15px;border-radius:10px;border:1px solid #444;background:#121212;color:#fff;font-size:16px;resize:none}
+  button{width:100%;padding:14px;margin-top:15px;background:#fff;color:#000;border:none;border-radius:30px;font-weight:bold;font-size:16px;cursor:pointer}
+  .samples{display:flex;gap:10px;margin-top:15px;flex-wrap:wrap}
+  .samples button{width:auto;flex:1;background:#2a2a2a;color:#fff;font-size:14px;padding:10px}
+  .result{margin-top:25px;display:none}
+  .sentiment{font-size:32px;font-weight:bold;text-align:center;padding:20px;border-radius:10px;margin-bottom:15px}
+  .positive{background:#14532d;color:#4ade80}
+  .negative{background:#450a0a;color:#f87171}
+  .neutral{background:#333;color:#ccc}
+  .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #333}
+  .row span{color:#aaa}
+  .bar-bg{height:12px;background:#333;border-radius:10px;overflow:hidden;margin:15px 0}
+  .bar{height:100%;width:50%;background:#4ade80;transition:0.5s}
+  .tokens{margin-top:15px;line-height:1.8}
+  .tag{background:#2a2a2a;padding:4px 10px;border-radius:20px;font-size:13px;margin:2px;display:inline-block}
+</style>
+</head>
+<body>
+
+<h1>Sentiment Analysis</h1>
+<p>Enter a review, comment, or tweet to classify Positive / Negative sentiment</p>
+
+<div class="box">
+  <textarea id="text" placeholder="Type here... Example: I love this product, it is amazing and very useful!"></textarea>
+  
+  <button onclick="analyze()">Analyze Sentiment</button>
+
+  <div class="samples">
+    <button onclick="setText('I love this movie, it was fantastic and amazing!')">Positive Example</button>
+    <button onclick="setText('This is the worst product, very bad and disappointing')">Negative Example</button>
+    <button onclick="setText('The product was delivered on Tuesday')">Neutral Example</button>
+  </div>
+
+  <div class="result" id="result">
+    <div class="sentiment" id="sentiment">Positive</div>
+    
+    <div class="bar-bg"><div class="bar" id="bar"></div></div>
+
+    <div class="row"><span>Confidence Score</span><b id="confidence">0%</b></div>
+    <div class="row"><span>Positive Words</span><b id="posCount">0</b></div>
+    <div class="row"><span>Negative Words</span><b id="negCount">0</b></div>
+    <div class="row"><span>Total Tokens</span><b id="tokenCount">0</b></div>
+    <div class="row"><span>Cleaned Text</span><b id="cleaned" style="max-width:60%;text-align:right">-</b></div>
+
+    <div class="tokens">
+      <span style="color:#aaa">Tokens:</span><br>
+      <div id="tokens"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Lexicon for model inference
+const positiveWords = ['love','amazing','fantastic','great','good','excellent','happy','best','awesome','wonderful','beautiful','perfect','enjoy','like','brilliant','superb','nice','useful','fast','easy','recommend','positive','win','success','delicious','friendly'];
+const negativeWords = ['hate','worst','bad','terrible','awful','poor','sad','disappointing','horrible','useless','slow','difficult','broken','fail','failure','negative','angry','boring','waste','problem','error','dirty','expensive','never','not good'];
+
+const stopWords = ['the','is','a','an','and','or','to','of','in','on','it','was','i','this','that','for','with','as','are','be'];
+
+function setText(t){
+  document.getElementById('text').value = t;
+  analyze();
+}
+
+// 1. Text Cleaning
+function cleanText(text){
+  return text.toLowerCase()
+    .replace(/https?:\/\/\S+/g,'')      // remove URLs
+    .replace(/@\w+/g,'')                // remove mentions
+    .replace(/#\w+/g,'')                // remove hashtags
+    .replace(/[^a-z\s]/g,'')            // remove punctuation/numbers
+    .replace(/\s+/g,' ')
+    .trim();
+}
+
+// 2. Tokenization
+function tokenize(cleaned){
+  return cleaned.split(' ').filter(word => word && !stopWords.includes(word));
+}
+
+// 3. Model Inference
+function analyze(){
+  const input = document.getElementById('text').value;
+  if(!input.trim()){ alert('Please enter some text'); return; }
+
+  const cleaned = cleanText(input);
+  const tokens = tokenize(cleaned);
+
+  let pos = 0, neg = 0;
+  tokens.forEach(word => {
+    if(positiveWords.includes(word)) pos++;
+    if(negativeWords.includes(word)) neg++;
+  });
+
+  // Handle negation: "not good", "not bad"
+  if(cleaned.includes('not good') || cleaned.includes('not happy')){ neg++; pos = Math.max(0,pos-1); }
+  if(cleaned.includes('not bad')){ pos++; neg = Math.max(0,neg-1); }
+
+  let sentiment, className, confidence, barWidth, barColor;
+
+  if(pos > neg){
+    sentiment = '😊 Positive'; className = 'positive';
+    confidence = Math.round((pos/(pos+neg))*100);
+    barWidth = 50 + (confidence/2); barColor = '#4ade80';
+  } else if(neg > pos){
+    sentiment = '😠 Negative'; className = 'negative';
+    confidence = Math.round((neg/(pos+neg))*100);
+    barWidth = 50 - (confidence/2); barColor = '#f87171';
+  } else {
+    sentiment = '😐 Neutral'; className = 'neutral';
+    confidence = 50; barWidth = 50; barColor = '#aaa';
+  }
+
+  // 4. Display Results / Evaluation
+  document.getElementById('result').style.display = 'block';
+  const s = document.getElementById('sentiment');
+  s.innerText = sentiment;
+  s.className = 'sentiment ' + className;
+
+  document.getElementById('confidence').innerText = confidence + '%';
+  document.getElementById('posCount').innerText = pos;
+  document.getElementById('negCount').innerText = neg;
+  document.getElementById('tokenCount').innerText = tokens.length;
+  document.getElementById('cleaned').innerText = cleaned;
+  
+  const bar = document.getElementById('bar');
+  bar.style.width = barWidth + '%';
+  bar.style.background = barColor;
+
+  document.getElementById('tokens').innerHTML = tokens.map(t => `<span class="tag">${t}</span>`).join('');
+}
+</script>
+</body>
+</html>
